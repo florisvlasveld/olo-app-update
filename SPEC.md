@@ -223,10 +223,15 @@ crate removes what it staged.
    and refused. This catches a wrong processor or a missing library while
    the old program is still in place.
 5. Place it, in Rust: copy each file of `bin/`, `share/` and `lib/` to a
-   hidden name beside where it goes in the prefix, then rename the
-   desktop entries, the icons and folders such as `lib/mailroom` into
-   place, and rename the program over the old one last. A test checks
-   that this puts the same files in place as `install.sh`.
+   hidden name beside where it goes in the prefix. In every desktop entry
+   in `share/applications` (Tickbox has two), `Exec=APP` becomes
+   `Exec=PREFIX/bin/APP`, as `install.sh` does: Olo's session has only
+   Olo's own folder on its PATH, and the prefix check needs an absolute
+   path. Then rename the desktop entries, the icons and folders such as
+   `lib/mailroom` into place, then the other programs in `bin/` (such as
+   `carbon-engine`), and the program over the old one last. A test checks
+   that this puts the same files, with the same contents, in place as
+   `install.sh`.
 6. The window restarts in place as the new program, as soon as the app
    allows it. It sends itself SIGURG, as olo-session does after an Olo
    upgrade. `APP --update` runs in a process of its own, so it sends
@@ -241,7 +246,11 @@ Holds:
   a new engine must never meet an old service. If the window closes
   during such a hold, nothing is placed, and the line is there again the
   next time.
-- Tickbox and Carbon hold step 6 while a form is open.
+- Carbon also holds before step 5 while a form is open, because its
+  service restarts as soon as `carbon` is replaced, and a form would then
+  talk to a newer service. Carbon does this itself between prepare and
+  place.
+- Tickbox holds step 6 while a form is open.
 - Mailroom checks the new engine's libraries on the prepared folder,
   between steps 4 and 5, in Rust. When something is missing, it says what
   and gives the command that installs it, before anything has changed.
@@ -364,7 +373,7 @@ make their release notes start with what changed.
   VERSION” in the menu becomes Check for Updates…, Look for New Versions
   becomes Check for Updates Automatically, and Look Now becomes Check for
   Updates…. Its holds stay: recording, transcribing or a model
-  downloading hold before step 5, and an open form holds the restart.
+  downloading, and an open form, hold before step 5.
   Only the window looks. Carbon has no foot line yet, so this adds one,
   and Floris sees a picture of it before it is finished. Build it on the
   crate before the first release, as decided.
