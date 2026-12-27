@@ -130,7 +130,10 @@ would never hear of an update.
 - The buttons stand in this order from left to right, as in the alerts:
   what goes on is at the right. (Floris, 2026-12-27.) Stop then comes in
   the place of Install. Olo's buttons let the second half of a double
-  click go by there (`CLICK_GUARD`), so an app adds nothing for it.
+  click go by there (`CLICK_GUARD`), so an app adds nothing for it, as
+  long as Install and Stop keep ids of their own. The kit takes a
+  button's id from its words; one `.id()` given to both would keep the
+  same element there, and the second click would press Stop.
 - Install downloads, checks, tries and places the update, then the window
   goes on as the new version where it stands, with what was open and
   typed in it (the kit's in-place restart, as after an Olo upgrade).
