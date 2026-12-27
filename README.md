@@ -70,6 +70,11 @@ cargo run -p olo-app-update --example github -- FOLDER
 DATEBOOK_UPDATES_FROM=http://127.0.0.1:PORT datebook
 ```
 
+The Olo that is installed is found by its `olo-session`, first beside the
+program that asks and then on the PATH. A program in a build folder finds the
+one that was built there, which says no release: put a copy of it elsewhere for
+a test that says which Olo there is.
+
 An app follows that variable only to this computer. With any other address in
 it, the app never looks for updates at all.
 

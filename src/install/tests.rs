@@ -464,7 +464,11 @@ fn only_what_the_installer_put_there_is_replaced() {
         std::fs::write(&entry, format!("[Desktop Entry]\nExec={exec}\n")).unwrap();
         d.updates.prefix()
     };
+    // (Looking leaves the folder alone.)
+    let touched = || std::fs::metadata(entry.parent().unwrap()).unwrap().modified().unwrap();
+    let before = touched();
     assert_eq!(d.updates.prefix().as_deref(), Some(&*d.at("prefix")));
+    assert_eq!(touched(), before);
     // By the name that the person has for it.
     std::os::unix::fs::symlink(d.at("prefix"), &home).unwrap();
     assert_eq!(is(&home.join("bin/planner").display().to_string()), Some(home));

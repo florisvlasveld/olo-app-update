@@ -247,11 +247,11 @@ fn prefix_of(exe: &Path, program: &str, id: &str) -> Option<PathBuf> {
     ours.then(|| exec.parent()?.parent().map(Path::to_owned)).flatten()
 }
 
-/// Whether a file can be made there. (The rights alone don't say: a disk can
-/// be for reading only.)
+/// Whether a file can be made there, also as far as the disk goes. Nothing
+/// is made to find out: Olo watches the folder of the desktop entries, and an
+/// app asks this each time its window comes to the front.
 fn writable(folder: &Path) -> bool {
-    let at = folder.join(format!(".olo-app-update.{}", std::process::id()));
-    File::create(&at).is_ok() && std::fs::remove_file(at).is_ok()
+    rustix::fs::access(folder, rustix::fs::Access::WRITE_OK | rustix::fs::Access::EXEC_OK).is_ok()
 }
 
 /// Whether the new program runs here and is the one that was asked for:

@@ -13,7 +13,7 @@ olo-pqc = { workspace = true, features = ["tls"] }
 olo-protocol.workspace = true
 olo-release.workspace = true
 olo-xdg.workspace = true
-rustix = { version = "1.1", features = ["process"] }
+rustix = { version = "1.1", features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
 tar = { version = "0.4", default-features = false }
