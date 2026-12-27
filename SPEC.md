@@ -186,9 +186,11 @@ These menu items don't exist in a build that never looks.
 ### The Shelf
 
 The Shelf has no window, so it sends one notification for each version:
-“Shelf 2026.12.25-6 is available.” with Install and What’s New, or, for
-a newer Olo beside one built from source, “Shelf 2026.12.30-1 is
-available for Olo 2026.12.30.” with What’s New. Its own menu has Check
+“Shelf 2026.12.25-6 is available.” with Install and What’s New. For a
+newer Olo beside one built from source, the title is “Shelf 2026.12.30-1
+is available.” and the body “It is for Olo 2026.12.30. Your Olo was built
+from source.”, with What’s New: a notification cuts its title after two
+lines. Its own menu has Check
 for Updates…, Check for Updates Automatically, and “Install Shelf
 2026.12.25-6” while there is one to install. Its progress and failures
 use the foot line's words, with Stop and Try Again, and its alerts are
