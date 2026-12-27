@@ -96,8 +96,9 @@ window when it opens or comes to the front. Carbon's service has no
 rounds, so only its window looks. The Shelf, which has neither, keeps one
 thread asleep between looks. `updates.json` in the app's state folder
 (`~/.local/state/APP/`) keeps the time of the last look, the Olo tag it
-saw, the answer, Later, and the versions already told of. A lock on that
-file makes sure the window and the service don't both ask.
+saw, the answer, Later, and the versions already told of. Beside it,
+`updates.lock` makes sure the window and the service don't both ask, and
+`install.lock` allows one install at a time.
 
 When Check for Updates Automatically is off, no request is made unless
 the person chooses Check for Updates….
@@ -205,9 +206,11 @@ files or email links.
 
 All of this runs off the window's thread. Steps 1 to 4 prepare the
 update and step 5 places it, as two calls of the crate, so that an app
-may hold between them. Stop works until step 5. A failure before the
-program is renamed in step 5 leaves the old program as it was, and the
-crate removes what it staged.
+may hold between them. Stop works until step 5. A failure leaves the old
+program as it was: before step 5 the crate removes what it staged, and if
+a rename fails partway through step 5, it puts back what it had already
+replaced. An unpacked update that a closed app left behind is removed at
+the next look.
 
 1. Fetch the `.sha256` file, then the archive with `olo_release`'s
    download (which resumes after a broken connection), up to the size the
@@ -235,9 +238,11 @@ crate removes what it staged.
 6. The window restarts in place as the new program, as soon as the app
    allows it. It sends itself SIGURG, as olo-session does after an Olo
    upgrade. `APP --update` runs in a process of its own, so it sends
-   SIGURG to the running window instead
-   (`olo_kit::instance::running_pid(APP_ID)`). The service sees its
-   program replaced and starts itself again in the same way.
+   SIGURG to every process that still runs the replaced program (found
+   through `/proc`): the window and the service alike, also from a
+   terminal without the session's display. A process without a handler
+   ignores SIGURG. The service also sees its program replaced and starts
+   itself again in the same way.
 
 Holds:
 
@@ -309,7 +314,8 @@ and its own environment variable for a stand-in. The crate gives:
   app that holds only the restart calls them one after the other. Both
   return before the restart, so that the app decides when to restart.
 - errors as one of the kinds above, with the detail for the log
-- the in-place restart, of this process or of the running instance
+- the in-place restart, of this process or of every process that runs
+  the replaced program
 - `--check-update` and `--update`
 - a stand-in for GitHub for tests. The stand-in address is taken only
   when it is a loopback address, so no released app follows it elsewhere.
