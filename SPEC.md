@@ -116,17 +116,21 @@ would never hear of an update.
 
 | When | The line says | Buttons |
 | --- | --- | --- |
-| A newer version | “Datebook 2026.12.25-6 is available.” | Install, What’s New, Later |
-| The same, where the app can't replace itself | The same | What’s New, Later |
-| A version for a newer Olo, beside an Olo built from source | “Datebook 2026.12.30-1 is available for Olo 2026.12.30.” | What’s New, OK |
+| A newer version | “Datebook 2026.12.25-6 is available.” | Later, What’s New, Install |
+| The same, where the app can't replace itself | The same | Later, What’s New |
+| A version for a newer Olo, beside an Olo built from source | “Datebook 2026.12.30-1 is available for Olo 2026.12.30.” | OK, What’s New |
 | Check for Updates… is asking | “Asking GitHub…” | Stop |
 | Downloading | “Getting Datebook 2026.12.25-6… 40%” | Stop |
 | Installing | “Installing Datebook 2026.12.25-6…” | none |
 | Ready, held before it is placed | “Carbon 2026.12.25-6 is ready. It is installed when the recording is over.” (the app names what holds it) | none |
 | Installed, held before it starts | “Tickbox 2026.12.25-6 is installed. It starts when you close the form.” (the app names what holds it) | none |
 | Installed, and the kit can't restart it in place (no `OLO_SESSION`) | “Tickbox 2026.12.25-6 is installed. Quit Tickbox and start it again.” | none |
-| It failed | “Datebook 2026.12.25-6 couldn’t be installed: REASON. Nothing was changed.” | Try Again, Later |
+| It failed | “Datebook 2026.12.25-6 couldn’t be installed: REASON. Nothing was changed.” | Later, Try Again |
 
+- The buttons stand in this order from left to right, as in the alerts:
+  what goes on is at the right. (Floris, 2026-12-27.) Stop then comes in
+  the place of Install. Olo's buttons let the second half of a double
+  click go by there (`CLICK_GUARD`), so an app adds nothing for it.
 - Install downloads, checks, tries and places the update, then the window
   goes on as the new version where it stands, with what was open and
   typed in it (the kit's in-place restart, as after an Olo upgrade).
@@ -374,7 +378,7 @@ make their release notes start with what changed.
   and its own placing of four files moves into the crate, for every file
   of the archive. The Update window, Show…, Skip This Version and the
   line about an Olo without a Tickbox go too. The foot line carries
-  Install, What’s New and Later, and the alert answers Check for
+  Later, What’s New and Install, and the alert answers Check for
   Updates…. Keep `--check-update` and `--update`, now from the crate, and
   the switch in Account.
 - **Carbon**: the design's notification becomes the foot line, “Install
