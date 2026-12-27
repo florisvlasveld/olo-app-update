@@ -12,6 +12,7 @@
 //! | `fails` | Every answer is an error, with the number in it (503) |
 //! | `breaks` | The next download breaks off halfway, and the file goes |
 //! | `holds` | Downloads stand still halfway for as long as it is there |
+//! | `silent` | And so does the list, before its first word |
 //! | `asked` | Written by the stand-in: one line of JSON for each request |
 
 use std::{
@@ -80,7 +81,12 @@ fn answer(stream: TcpStream, folder: &Path) -> io::Result<()> {
     }
     let parts: Vec<&str> = path.split('?').next().unwrap_or_default().trim_matches('/').split('/').collect();
     match parts[..] {
-        ["repos", _, _, "releases"] => send(stream, "200 OK", "", releases(folder).to_string().as_bytes()),
+        ["repos", _, _, "releases"] => {
+            while folder.join("silent").exists() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            send(stream, "200 OK", "", releases(folder).to_string().as_bytes())
+        }
         [_, _, "releases", "download", tag, name] if ![tag, name].contains(&"..") => match File::open(folder.join(tag).join(name)) {
             Ok(file) => download(stream, file, from.unwrap_or(0), folder),
             Err(_) => send(stream, "404 Not Found", "", b"Not Found"),

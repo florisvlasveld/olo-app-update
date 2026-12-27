@@ -49,6 +49,9 @@ let updates = Updates::of(app); // None for a build that never looks
 | `restart()`, `restarts()` | The window goes on as the new program, where the kit can do that |
 | `wait()` | How long until the next look, for an app that has to wake itself |
 
+Stop answers at once, also on a connection that stands still. What was begun
+ends by itself.
+
 Everything but `restart` reads files or waits for the network, so it belongs
 on a thread of its own. `Fault::words` gives the English of a fault, which is
 one of `WORDS`: put those in the app's catalogs. The detail goes to the log.

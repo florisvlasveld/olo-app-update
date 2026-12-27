@@ -2,7 +2,6 @@
 //! place. Until [`Prepared::place`] nothing has changed.
 
 use std::{
-    cell::Cell,
     fs::{File, TryLockError},
     io,
     os::unix::{fs::PermissionsExt as _, process::CommandExt as _},
@@ -10,7 +9,8 @@ use std::{
     process::{Command, Stdio},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
+        mpsc::{RecvTimeoutError, channel},
     },
     time::{Duration, Instant},
 };
@@ -58,11 +58,13 @@ pub struct Prepared {
     program: &'static str,
     prefix: PathBuf,
     /// Where it was unpacked.
-    staged: Staged,
+    staged: Arc<Staged>,
     /// No other program of the app installs meanwhile.
     _alone: File,
 }
 
+/// The folder of one attempt. A download that was stopped can still hold on
+/// to it for a while, when another one has begun.
 #[derive(Debug)]
 struct Staged(PathBuf);
 
@@ -103,8 +105,8 @@ impl Updates {
         prefix_of(&self.exe, self.app.program, self.app.id).filter(|p| writable(&p.join("bin")) && writable(&p.join("share/applications")))
     }
 
-    fn staging(&self, prefix: &Path) -> PathBuf {
-        prefix.join(format!("bin/.{}.update", self.app.program))
+    fn staging(&self) -> String {
+        format!(".{}.update-", self.app.program)
     }
 
     /// Fetches `r`, checks it and tries it. `tell` hears each step, and each
@@ -138,11 +140,13 @@ impl Updates {
             std::thread::sleep(Duration::from_millis(100));
         }
         // Beside the program, where programs may run.
-        let staged = Staged(self.staging(&prefix));
+        static ATTEMPT: AtomicU32 = AtomicU32::new(0);
+        let name = format!("{}{}-{}", self.staging(), std::process::id(), ATTEMPT.fetch_add(1, Ordering::Relaxed));
+        let staged = Arc::new(Staged(prefix.join("bin").join(name)));
         let folder = &staged.0;
         _ = std::fs::remove_dir_all(folder);
         std::fs::create_dir_all(folder).map_err(|e| Fault::disk(folder, &e))?;
-        let archive = self.download(r, folder, stop, tell)?;
+        let archive = self.download(r, &staged, stop, tell)?;
         tell(Step::Installing);
         unpack(&archive, folder, self.app.program, self.app.unpacked, stop)?;
         _ = std::fs::remove_file(archive);
@@ -165,16 +169,17 @@ impl Updates {
     /// What a program left that ended while an update lay ready.
     pub(crate) fn tidy(&self) {
         let Some(prefix) = prefix_of(&self.exe, self.app.program, self.app.id) else { return };
-        let left = self.staging(&prefix);
-        if left.exists()
+        let ours = |e: &std::fs::DirEntry| e.file_name().to_string_lossy().starts_with(&self.staging());
+        let left: Vec<PathBuf> = std::fs::read_dir(prefix.join("bin")).into_iter().flatten().flatten().filter(ours).map(|e| e.path()).collect();
+        if !left.is_empty()
             && let Ok(alone) = self.alone()
             && alone.try_lock().is_ok()
         {
-            _ = std::fs::remove_dir_all(left);
+            left.iter().for_each(|at| _ = std::fs::remove_dir_all(at));
         }
     }
 
-    fn download(&self, r: Release, folder: &Path, stop: &Stop, tell: &mut dyn FnMut(Step)) -> Result<PathBuf, Fault> {
+    fn download(&self, r: Release, staged: &Arc<Staged>, stop: &Stop, tell: &mut dyn FnMut(Step)) -> Result<PathBuf, Fault> {
         let name = r.archive(self.app.program);
         // (Put together here, and not read from GitHub's answer.)
         let url = format!("{}/{}/releases/download/{}/{name}", self.standin.as_deref().unwrap_or("https://github.com"), self.app.repo, r.tag());
@@ -183,29 +188,37 @@ impl Updates {
         }
         tell(Step::Getting(0));
         let sums = self.get(&format!("{url}.sha256"), stop)?;
-        stop.check()?;
         let sum = olo_release::sums_of(&sums).into_iter().find(|(h, n)| *n == name && h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit()));
         let sum = sum.ok_or_else(|| Fault::Damaged(format!("no checksum in {name}.sha256")))?.0.to_ascii_lowercase();
-        let (most, large, mut shown) = (self.app.largest, Cell::new(false), 0);
-        let got = olo_release::fetch_file(&name, &url, &sum, folder, stop.flag(), &mut |got, total| {
-            if got.max(total) > most {
-                large.set(true);
-                stop.flag().store(true, Ordering::Relaxed);
-            }
-            let percent = (got * 100).checked_div(total).unwrap_or(0).min(100) as u8;
-            if percent > shown {
-                shown = percent;
-                tell(Step::Getting(percent));
-            }
+        let (most, large) = (self.app.largest, Arc::new(AtomicBool::new(false)));
+        let (too, kept, flag, file) = (large.clone(), staged.clone(), stop.clone(), name.clone());
+        let got = apart(stop, &mut |n| tell(Step::Getting(n)), move |percent| {
+            let mut shown = 0;
+            olo_release::fetch_file(&file, &url, &sum, &kept.0, flag.flag(), &mut |got, total| {
+                if got.max(total) > most {
+                    too.store(true, Ordering::Relaxed);
+                    flag.flag().store(true, Ordering::Relaxed);
+                }
+                let now = (got * 100).checked_div(total).unwrap_or(0).min(100) as u8;
+                if now > shown {
+                    shown = now;
+                    percent(now);
+                }
+            })
         });
-        got.map_err(|e| match e {
-            _ if large.get() => Fault::Contents(format!("{name} has more than {most} bytes")),
-            _ if stop.check().is_err() => Fault::Stopped,
-            e if e.contains("isn't what was published") => Fault::Damaged(e),
-            e if e.starts_with("the download") => Fault::Network(e),
-            e if e.contains("(os error 28)") || e.contains("(os error 122)") => Fault::DiskFull(e),
-            e => Fault::CantWrite(folder.parent().unwrap_or(folder).display().to_string(), e),
-        })
+        let folder = staged.0.parent().unwrap_or(&staged.0).display();
+        match got {
+            _ if large.load(Ordering::Relaxed) => Err(Fault::Contents(format!("{name} has more than {most} bytes"))),
+            Err(e) => Err(e),
+            Ok(Ok(at)) => Ok(at),
+            Ok(Err(e)) => Err(match e {
+                _ if stop.check().is_err() => Fault::Stopped,
+                e if e.contains("isn't what was published") => Fault::Damaged(e),
+                e if e.starts_with("the download") => Fault::Network(e),
+                e if e.contains("(os error 28)") || e.contains("(os error 122)") => Fault::DiskFull(e),
+                e => Fault::CantWrite(folder.to_string(), e),
+            }),
+        }
     }
 
     /// Windows of the app that are open, in processes of their own, go on as
@@ -221,6 +234,30 @@ impl Updates {
                 _ = rustix::process::kill_process(pid, rustix::process::Signal::URG);
             }
         }
+    }
+}
+
+/// Does it on a thread of its own, so that Stop answers at once: a connection
+/// that stands still looks at no flag. What was begun then ends by itself.
+/// `tell` hears the percentages that it says.
+pub(crate) fn apart<T: Send + 'static>(stop: &Stop, tell: &mut dyn FnMut(u8), does: impl FnOnce(&dyn Fn(u8)) -> T + Send + 'static) -> Result<T, Fault> {
+    enum Said<T> {
+        Percent(u8),
+        Done(T),
+    }
+    let (to, from) = channel();
+    std::thread::spawn(move || {
+        let done = does(&|n| _ = to.send(Said::Percent(n)));
+        _ = to.send(Said::Done(done));
+    });
+    loop {
+        match from.recv_timeout(Duration::from_millis(50)) {
+            Ok(Said::Done(done)) => return Ok(done),
+            Ok(Said::Percent(n)) => tell(n),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => return Err(Fault::Network("the thread that asked has ended".into())),
+        }
+        stop.check()?;
     }
 }
 

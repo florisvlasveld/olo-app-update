@@ -123,6 +123,20 @@ impl Desk {
         self.prepare(tag)?.place()
     }
 
+    /// The folder of an attempt, while there is one.
+    fn attempt(&self) -> Option<PathBuf> {
+        std::fs::read_dir(self.at("prefix/bin")).unwrap().flatten().map(|e| e.path()).find(|p| p.to_string_lossy().contains("/.planner.update-"))
+    }
+
+    /// What was stopped ends by itself, and leaves nothing.
+    fn ends(&self) {
+        let until = Instant::now() + Duration::from_secs(5);
+        while let Some(left) = self.attempt() {
+            assert!(Instant::now() < until, "{} is still there", left.display());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
     /// Every file under `folder`, with its mode and what is in it.
     fn files(&self, folder: &str) -> BTreeMap<String, (u32, String)> {
         fn add(at: &Path, from: &Path, all: &mut BTreeMap<String, (u32, String)>) {
@@ -165,7 +179,7 @@ fn a_release_goes_where_its_installer_puts_it() {
     // By hand, in a folder that was the same.
     let hand = d.at("hand");
     let copied = Command::new("cp").arg("-a").arg(d.at("prefix")).arg(&hand).status().unwrap();
-    _ = std::fs::remove_dir_all(hand.join("bin/.planner.update"));
+    _ = std::fs::remove_dir_all(hand.join("bin").join(d.attempt().unwrap().file_name().unwrap()));
     let ran = Command::new("sh").arg(ready.folder().join("install.sh")).arg(&hand).status().unwrap();
     assert!(copied.success() && ran.success());
     ready.place().unwrap();
@@ -191,6 +205,7 @@ fn what_isnt_right_isnt_installed() {
     let (tag, new, old) = ("v2026.12.25-5", says("2026.12.25-5"), d.files("prefix"));
     let refused = |what: &str| {
         let fault = d.install(tag).expect_err(what);
+        d.ends();
         assert_eq!(d.files("prefix"), old, "{what}");
         fault
     };
@@ -342,19 +357,39 @@ fn a_download_stops_and_goes_on_after_a_break() {
     let noise: String = (0..200_000u64).map(|n| char::from(b'!' + (n.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 57) as u8 % 90)).collect();
     d.whole(tag, &new, &[("planner/noise", &noise, Regular)]);
     let archive = r(tag).archive("planner");
-    let comes = |d: &Desk| d.github.asked().iter().any(|a| a["path"].as_str().unwrap().ends_with(&archive));
     std::fs::write(d.at("github/holds"), "").unwrap();
+    // (GitHub doesn't say another word, and it stops all the same. Nor does
+    // the next one wait for what the first left.)
+    for _ in 0..2 {
+        let (stop, came) = (Stop::default(), AtomicU32::new(0));
+        std::thread::scope(|s| {
+            let went = s.spawn(|| {
+                let mut hears = |step| if let Step::Getting(n) = step { came.store(n.into(), Ordering::Relaxed) };
+                d.updates.prepare(r(tag), &stop, &mut hears).map(|_| ())
+            });
+            while came.load(Ordering::Relaxed) < 49 {
+                assert!(!went.is_finished());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            stop.stop();
+            assert_eq!(went.join().unwrap(), Err(Fault::Stopped));
+        });
+    }
+    assert_eq!((&d.files("prefix")["bin/planner"], Fault::Stopped.words()), (&old["bin/planner"], None));
+    assert!(d.attempt().is_some());
+    std::fs::remove_file(d.at("github/holds")).unwrap();
+    d.ends();
+    assert_eq!(d.files("prefix"), old);
+    // The list as well.
+    std::fs::write(d.at("github/silent"), "").unwrap();
     let stop = Stop::default();
     std::thread::scope(|s| {
-        let went = s.spawn(|| d.updates.prepare(r(tag), &stop, &mut |_| {}).map(|_| ()));
-        while !comes(&d) {
-            std::thread::sleep(Duration::from_millis(5));
-        }
+        let asked = s.spawn(|| d.updates.ask(&stop));
+        std::thread::sleep(Duration::from_millis(100));
         stop.stop();
-        std::fs::remove_file(d.at("github/holds")).unwrap();
-        assert_eq!(went.join().unwrap(), Err(Fault::Stopped));
+        assert_eq!(asked.join().unwrap(), Err(Fault::Stopped));
     });
-    assert_eq!((d.files("prefix"), Fault::Stopped.words()), (old, None));
+    std::fs::remove_file(d.at("github/silent")).unwrap();
     std::fs::write(d.at("github/breaks"), "").unwrap();
     d.install(tag).unwrap();
     assert_eq!(d.files("prefix")["bin/planner"].1, new);
@@ -367,9 +402,9 @@ fn a_download_stops_and_goes_on_after_a_break() {
 #[test]
 fn nothing_is_left_of_one_that_was_ready() {
     let d = Desk::new();
-    let left = d.at("prefix/bin/.planner.update");
     d.whole("v2026.12.25-5", &says("2026.12.25-5"), &[]);
     let ready = d.prepare("v2026.12.25-5").unwrap();
+    let left = d.attempt().unwrap();
     d.updates.wake(true);
     assert!(left.exists());
     let stop = Stop::default();

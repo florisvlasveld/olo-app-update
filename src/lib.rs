@@ -233,8 +233,11 @@ impl Updates {
         let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build();
         let agent: ureq::Agent =
             ureq::Agent::config_builder().tls_config(tls).https_only(self.standin.is_none()).user_agent(self.app.name).timeout_global(Some(Duration::from_secs(30))).build().into();
-        let answer = olo_net::http::request(url, Duration::from_secs(30), Some(stop.flag()), || agent.get(url).call());
-        let lost = |e: ureq::Error| Fault::Network(format!("{url}: {e}"));
-        answer.map_err(lost)?.body_mut().with_config().limit(32 << 20).read_to_string().map_err(lost)
+        let (url, flag) = (url.to_owned(), stop.clone());
+        install::apart(stop, &mut |_| {}, move |_| {
+            let lost = |e: ureq::Error| Fault::Network(format!("{url}: {e}"));
+            let answer = olo_net::http::request(&url, Duration::from_secs(30), Some(flag.flag()), || agent.get(&url).call());
+            answer.map_err(lost)?.body_mut().with_config().limit(32 << 20).read_to_string().map_err(lost)
+        })?
     }
 }
