@@ -20,7 +20,8 @@ designs:
 The rest of this file was settled the same day to fit those decisions and
 what the five apps had already built. Where an app's design says
 otherwise, this file wins. An app may add a hold of its own (Carbon waits
-while it records), but not a different flow.
+while it records, Tickbox while a form is open), but not a different
+flow.
 
 ## What every release publishes
 
@@ -32,11 +33,12 @@ so it stays as it is:
   `-10` comes after `-9`.
 - For each processor, `APP-OLO-N-ARCH.tar.zst` and beside it
   `APP-OLO-N-ARCH.tar.zst.sha256`, where ARCH is `x86_64` or `aarch64`.
-- Inside the archive, a folder with the program, `BUILT-FOR` (the Olo tag)
-  and `install.sh PREFIX`, which copies everything into place first and
-  then renames the program over the old one.
-- `APP --version` prints the version, such as `2026.12.25-6`, and exits.
-  (The Shelf doesn't answer `--version` yet. It needs to.)
+- Inside the archive, a folder with the program, `BUILT-FOR` (one line,
+  `Olo TAG COMMIT`) and `install.sh PREFIX`, which copies everything into
+  place first and then renames the program over the old one.
+- `APP --version` prints the program's name and its version, such as
+  `datebook 2026.12.25-6`, and exits. (The Shelf doesn't answer
+  `--version` yet. It needs to.)
 - The release's notes start with what changed. How to install comes
   after that.
 
@@ -92,7 +94,8 @@ It shows only when the window is wide enough for its buttons.
 | The same, where the app can't replace itself | The same | What’s New, Later |
 | Downloading | “Getting Datebook 2026.12.25-6… 40%” | Stop |
 | Installing | “Installing Datebook 2026.12.25-6…” | none |
-| Installed, held up by the app | “Datebook 2026.12.25-6 is installed. It starts when you close the form.” (the app names what holds it) | none |
+| Ready, held before it is installed | “Carbon 2026.12.25-6 is ready. It is installed when the recording is over.” (the app names what holds it) | none |
+| Installed, held before it starts | “Tickbox 2026.12.25-6 is installed. It starts when you close the form.” (the app names what holds it) | none |
 | It failed | “Datebook 2026.12.25-6 couldn’t be installed: REASON. Nothing was changed.” | Try Again, Later |
 
 - Install downloads, checks, tries and installs the update, then the
@@ -142,15 +145,16 @@ alerts and failure words are the same as above.
 
 ### Words
 
-The English words above are the source. Each app's catalogs translate
-them into all of Olo's languages. “Later”, “Install” and “Check for
+The English words above are the source. An app with catalogs translates
+them into all of Olo's languages. Carbon has English only for now. “Later”, “Install” and “Check for
 Updates” match Olo's own catalog, and “Not Now” stays for the other
 offers, such as which app opens calendar files or email links.
 
 ## Installing
 
 All of this runs off the window's thread, can be stopped until step 5,
-and changes nothing before step 5:
+and changes nothing before step 5. Steps 1 to 4 prepare the update and
+step 5 places it. An app may hold between them, or between steps 5 and 6:
 
 1. Fetch the `.sha256` file, then the archive with `olo_release`'s
    download (which resumes after a broken connection), up to the size the
@@ -158,16 +162,21 @@ and changes nothing before step 5:
    (`olo_release::is_github_download_url`).
 2. Compare its SHA-256.
 3. Unpack it into a new folder beside the program: regular files and
-   folders only, no links, nothing outside that folder. `BUILT-FOR` has
-   to name the Olo tag that was asked for.
+   folders only, no links, nothing outside that folder. The tag in
+   `BUILT-FOR` has to be the Olo tag that was asked for.
 4. Start the new program with `--version`. Within 10 seconds it has to
-   print the version that was asked for. This catches a wrong processor
-   or a missing library while the old program is still in place.
+   print its name and the version that was asked for. This catches a
+   wrong processor or a missing library while the old program is still in
+   place.
 5. Run the archive's own `install.sh` for the prefix the app runs from.
+   Carbon holds before this step while it records, transcribes or
+   downloads a model: its service starts `carbon-engine` from beside the
+   program, so a new engine must never meet an old service. If the window
+   closes during such a hold, nothing is installed, and the line is there
+   again the next time.
 6. The window restarts in place as the new program (the app sends itself
    SIGURG, as olo-session does after an Olo upgrade), as soon as the app
-   allows it: Tickbox and Carbon wait while a form is open, and Carbon
-   waits while it records, transcribes or downloads a model. The service
+   allows it: Tickbox and Carbon wait while a form is open. The service
    sees its program replaced and starts itself again in the same way.
 
 When an app needs something on the computer that the new version lacks
@@ -188,7 +197,9 @@ through the crate.
   installed, the Olo tag, what is offered (or `null`), its page, and a
   release for a newer Olo where there is one.
 - `APP --update` does the same and installs what is offered. It also
-  helps when a new Olo leaves the window unable to open.
+  helps when a new Olo leaves the window unable to open. While the app
+  holds before step 5 (Carbon recording or transcribing), it says so and
+  changes nothing.
 - The line, its buttons and the menu items are in the window's widget
   tree with these names, so an agent can read and press them.
 
@@ -216,8 +227,10 @@ its own environment variable for a stand-in. The crate gives:
   (`updates.json`, with its lock)
 - Later
 - whether this program can replace itself, and the prefix
-- the install, with progress and Stop, returning before the restart so
-  that the app decides when to restart
+- the install as two calls, with progress and Stop: prepare (steps 1 to
+  4) and place (step 5). An app that holds only the restart calls them
+  one after the other. Both return before the restart, so the app
+  decides when to restart
 - the in-place restart
 - `--check-update` and `--update`
 - a stand-in for GitHub for tests. The stand-in address is taken only
@@ -268,8 +281,11 @@ showed.
 - **Carbon**: the design's notification becomes the foot line, “Install
   VERSION” in the menu becomes Check for Updates…, Look for New Versions
   becomes Check for Updates Automatically, and Look Now becomes Check for
-  Updates…. Its holds (recording, transcribing, a model downloading, an
-  open form) stay. Build it on the crate before the first release, as
+  Updates…. Its holds stay: recording, transcribing or a model
+  downloading hold before step 5, and an open form holds the restart.
+  Its service has no rounds, so only the window looks. Carbon has no foot
+  line yet, so this adds one, and Floris sees a picture of it before it
+  is finished. Build it on the crate before the first release, as
   decided.
 
 ## Order of work
