@@ -1,11 +1,18 @@
 //! `--check-update` and `--update`, for an agent and for who upgraded Olo
 //! and has an app that doesn't open any more.
 
-use std::process::ExitCode;
+use std::{
+    process::ExitCode,
+    time::{Duration, Instant},
+};
 
 use serde_json::{Value, json};
 
 use crate::{Answer, App, Release, Stop, Updates, release::beyond};
+
+/// How long `--update` waits for a window that installs one too. It may also
+/// have one lying ready, for as long as it has to.
+const OTHERS: Duration = Duration::from_secs(5);
 
 /// Does what the first of `args` asks, when it is one of the two. They print
 /// JSON, or say on stderr why not and end with 1. An app calls it before it
@@ -49,7 +56,8 @@ pub fn run(updates: &Updates, installs: bool, held: &dyn Fn() -> Option<String>)
         let free = || held().map_or(Ok(()), |why| Err(format!("{r} isn't installed now, and nothing was changed: {why}")));
         let failed = |e| format!("{r} couldn't be installed, and nothing was changed: {e}");
         free()?;
-        let ready = updates.prepare(r, &Stop::default(), &mut |_| {}).map_err(failed)?;
+        let ready = updates.prepare_by(Some(Instant::now() + OTHERS), r, &Stop::default(), &mut |_| {}).map_err(failed)?;
+        let ready = ready.ok_or_else(|| format!("{r} isn't installed now, and nothing was changed: a window that is open is installing one already"))?;
         free()?;
         ready.place().map_err(failed)?;
         updates.restart_others();

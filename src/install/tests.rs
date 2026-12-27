@@ -380,6 +380,9 @@ fn nothing_is_left_of_one_that_was_ready() {
         stop.stop();
         assert_eq!(second.join().unwrap(), Err(Fault::Stopped));
     });
+    // Nobody can stop the command, so it says that it is too much.
+    let why = crate::command::run(&d.updates, true, &|| None).unwrap_err();
+    assert!(why.ends_with("a window that is open is installing one already"), "{why}");
     assert!(left.exists());
     drop(ready);
     assert!(!left.exists());

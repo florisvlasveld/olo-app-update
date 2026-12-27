@@ -108,9 +108,15 @@ impl Updates {
     }
 
     /// Fetches `r`, checks it and tries it. `tell` hears each step, and each
-    /// percent of the download.
+    /// percent of the download. While another program of the app does so, or
+    /// has one lying ready, it waits.
     pub fn prepare(&self, r: Release, stop: &Stop, tell: &mut dyn FnMut(Step)) -> Result<Prepared, Fault> {
-        let done = self.fetch(r, stop, tell);
+        self.prepare_by(None, r, stop, tell).and_then(|p| p.ok_or(Fault::Stopped))
+    }
+
+    /// Without the wait, or with this much of it. None: another one has it.
+    pub(crate) fn prepare_by(&self, until: Option<Instant>, r: Release, stop: &Stop, tell: &mut dyn FnMut(Step)) -> Result<Option<Prepared>, Fault> {
+        let done = self.fetch(until, r, stop, tell);
         match &done {
             Err(e) if *e != Fault::Stopped => tracing::warn!("{} {r} wasn't installed: {e}", self.app.name),
             _ => {}
@@ -118,13 +124,14 @@ impl Updates {
         done
     }
 
-    fn fetch(&self, r: Release, stop: &Stop, tell: &mut dyn FnMut(Step)) -> Result<Prepared, Fault> {
+    fn fetch(&self, until: Option<Instant>, r: Release, stop: &Stop, tell: &mut dyn FnMut(Step)) -> Result<Option<Prepared>, Fault> {
         let nowhere = || Fault::CantWrite(self.exe.parent().unwrap_or(&self.exe).display().to_string(), format!("{} can't be replaced", self.exe.display()));
         let prefix = self.prefix().ok_or_else(nowhere)?;
         // One at a time: the window and `--update` could both be at it.
         let alone = self.alone()?;
         while let Err(e) = alone.try_lock() {
             match e {
+                TryLockError::WouldBlock if until.is_some_and(|t| Instant::now() > t) => return Ok(None),
                 TryLockError::WouldBlock => stop.check()?,
                 TryLockError::Error(e) => return Err(Fault::disk(&self.app.state, &e)),
             }
@@ -147,7 +154,7 @@ impl Updates {
         }
         try_out(&new, self.app.program, r, folder, stop)?;
         stop.check()?;
-        Ok(Prepared { release: r, program: self.app.program, prefix, staged, _alone: alone })
+        Ok(Some(Prepared { release: r, program: self.app.program, prefix, staged, _alone: alone }))
     }
 
     fn alone(&self) -> Result<File, Fault> {
