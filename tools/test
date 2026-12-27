@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Builds and tests the crate inside a checkout of an Olo release, where the
+# apps build it as well.
+#
+#   tools/test TREE
+#
+# TREE is such a checkout, as an app's tools/build makes one
+# (~/Projects/olo-calendar/work/olo-v2026.12.25). The crate goes into its
+# apps/, and Olo's own files stay as they are.
+set -euo pipefail
+[ $# -eq 1 ] && [ -f "$1/Cargo.lock" ] || { echo "usage: tools/test TREE (a checkout of Olo)" >&2; exit 2; }
+REPO=$(cd "$(dirname "$0")/.." && pwd)
+cd "$1"
+rm -rf apps/olo-app-update
+mkdir apps/olo-app-update
+cp -a "$REPO"/{Cargo.toml,src,examples,LICENSE} apps/olo-app-update/
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-8} CARGO_INCREMENTAL=${CARGO_INCREMENTAL:-0} CARGO_PROFILE_DEV_DEBUG=${CARGO_PROFILE_DEV_DEBUG:-0} CARGO_PROFILE_TEST_DEBUG=${CARGO_PROFILE_TEST_DEBUG:-0}
+cargo clippy -p olo-app-update --all-targets --no-deps -- -D warnings
+cargo test -p olo-app-update

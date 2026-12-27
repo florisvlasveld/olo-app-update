@@ -1,0 +1,25 @@
+[package]
+name = "olo-app-update"
+description = "New versions of an app for Olo: found on GitHub, offered, checked and installed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Only what is in Olo's own lock file: an app is built inside a checkout of
+# Olo's, with that lock.
+[dependencies]
+olo-net = { workspace = true, features = ["ureq"] }
+olo-pqc = { workspace = true, features = ["tls"] }
+olo-protocol.workspace = true
+olo-release.workspace = true
+olo-xdg.workspace = true
+rustix = { version = "1.1", features = ["process"] }
+serde.workspace = true
+serde_json.workspace = true
+tar = { version = "0.4", default-features = false }
+tracing.workspace = true
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "platform-verifier"] }
+zstd = "0.14"
+
+[dev-dependencies]
+tempfile = "3"
