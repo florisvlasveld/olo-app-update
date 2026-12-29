@@ -179,10 +179,19 @@ would never hear of an update.
   Updates…). An alert says “Does your Olo include release 2026.12.30?”
   and under it “Datebook 2026.12.30-1 is made for it. Datebook can’t tell,
   because your Olo was built from source. Without that release, Datebook
-  may not work properly.” Its buttons are Cancel and Install, and Return
-  presses Cancel, because a wrong answer can leave an app that doesn't
-  work. After Install it goes on as always. Cancel leaves the line as it
-  was.
+  may not work properly.” Its buttons are Install and Cancel, in that
+  order, as in Olo's own alerts where Cancel is the safe answer. Return,
+  Escape and closing it from its tab are all Cancel, because a wrong
+  answer can leave an app that doesn't work. After Install it goes on as
+  always. Cancel leaves the line as it was.
+  - The kit finds the button for Escape by the English word “Cancel”, and
+    translates it itself. An app that hands over its own translation gets
+    the first button for Escape, which is Install here.
+  - Closed from its tab, the alert answers with `None`. That isn't the
+    first button here either.
+  - `Updates::offer` has nothing for a version that was told of before
+    (`tell`, as the old line's OK did). So the alert of Check for
+    Updates… goes by `Answer::Beyond`, and not by the offer.
 - There is no Skip This Version. Turning off Check for Updates
   Automatically stops the lines that a look brings.
 - In a window too narrow for the buttons, the "is available" lines don't
