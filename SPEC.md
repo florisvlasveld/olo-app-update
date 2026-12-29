@@ -189,9 +189,9 @@ would never hear of an update.
     the first button for Escape, which is Install here.
   - Closed from its tab, the alert answers with `None`. That isn't the
     first button here either.
-  - `Updates::offer` has nothing for a version that was told of before
-    (`tell`, as the old line's OK did). So the alert of Check for
-    Updates… goes by `Answer::Beyond`, and not by the offer.
+  - `tell` doesn't take the offer away, for this Olo as for any other:
+    only Later does. So the Shelf's menu keeps Install after its
+    notification.
 - There is no Skip This Version. Turning off Check for Updates
   Automatically stops the lines that a look brings.
 - In a window too narrow for the buttons, the "is available" lines don't

@@ -153,7 +153,7 @@ impl Updates {
         match known.answer(self.own, olo) {
             _ if known.hides(self.now()) => None,
             Answer::New(r) => Some(Offer::New(r)),
-            Answer::Beyond(r) if !known.told(r) => Some(Offer::NewerOlo(r)),
+            Answer::Beyond(r) => Some(Offer::NewerOlo(r)),
             _ => None,
         }
     }

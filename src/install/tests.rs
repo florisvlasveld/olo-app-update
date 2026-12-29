@@ -469,7 +469,8 @@ fn it_looks_when_it_is_time_and_never_when_it_is_off() {
     d.updates.own = r("v2026.12.25-6");
     assert_eq!((d.updates.offer(), looks(&d)), (None, 7));
     // One for a newer Olo, where nothing tells which is here: the same line,
-    // with Later. Who was told of it once and for all has no line.
+    // with Later. Who was told of it still has it, as with any other: a menu
+    // has Install for as long as there is something to install.
     d.whole("v2026.12.30-1", "", &[]);
     pass(24 * 3600);
     let newer = r("v2026.12.30-1");
@@ -479,9 +480,8 @@ fn it_looks_when_it_is_time_and_never_when_it_is_off() {
     pass(24 * 3600);
     assert_eq!(d.updates.wake(true), Some(Offer::NewerOlo(newer)));
     d.updates.tell(newer);
-    assert!(d.updates.told(newer) && d.updates.wake(true).is_none());
+    assert!(d.updates.told(newer) && d.updates.wake(true) == Some(Offer::NewerOlo(newer)));
     assert_eq!(d.updates.ask(&Stop::default()), Ok(Answer::Beyond(newer)));
-    assert_eq!(d.updates.wake(true), None);
     // Another Olo: at once, and every hour until there is one for it.
     let before = looks(&d);
     d.updates.olo = |_| crate::Olo::parse("v2026.12.31");
