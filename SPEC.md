@@ -23,9 +23,14 @@ reading what the five sessions found:
    `install.sh`, which stays for installing by hand. This keeps the
    apps' rule against shelling out to other tools.
 5. Beside an Olo built from source (every aarch64 computer, since Olo's
-   own archives are for x86_64 only), an app says once for each version
-   when there is one for a newer Olo, with a link to its page and no
-   Install.
+   own archives are for x86_64 only), the crate finds out by itself which
+   release that Olo contains, and an app then offers what it offers beside
+   that release. Only where nothing tells does Install ask the person
+   first. (Decided on 2026-12-29. Until then an app told once of a version
+   for a newer Olo, without Install. With an Olo every two to four days
+   and five apps, that was a lot to install by hand.)
+6. For that the crate runs `git`, the one exception to the rule in 4. It
+   only reads. (Decided on 2026-12-29.)
 
 The rest of this file was settled the same day to fit those decisions and
 what the five apps had built. Where an app's design says otherwise, this
@@ -74,10 +79,39 @@ runs.
 | --- | --- | --- |
 | The release the app was built for | The highest N for that tag, when it is higher than the app's own | |
 | Another release | The highest N for that release's tag | |
-| Built from source or a fork, with no tag | The highest N for the tag the app was built for | Once for each version: that there is one for a newer Olo, with a link and no Install |
+| Built from source, and its folder tells which release is in it | As beside that release | |
+| Nothing tells: that folder is gone or is no clone, has no tags, or it is a fork's own release | The highest N for the tag the app was built for. When there is none, the newest for a newer Olo, and Install asks first | |
 
 A build without a release tag compiled in (one built from source) never
 looks, and has none of this in its menus.
+
+### An Olo built from source
+
+Olo's `tools/install-session.sh` writes down in which folder it was built
+(`share/olo/build-dir`), and so does the session when it upgrades from
+there (`folder` in `release.json`). The crate finds it as the session does
+(`olo_protocol::updates::sources`). A fork needs nothing of its own for it.
+
+1. The source can be ahead of what is installed: somebody fetches and
+   builds the next Olo and upgrades later. So the crate first looks when
+   the installed Olo was built. While `olo-session` and `olo-app-server`
+   in that folder are the same as the installed ones, byte for byte, that
+   is the time of those files. It keeps that time in `updates.json` with
+   the numbers of the installed files, and so it still knows when the next
+   build lies in the folder.
+2. `git log --walk-reflogs` says which commit was checked out then.
+3. `git tag --merged` says which releases that commit contains. The newest
+   is the one that counts, also where a fork has commits of its own.
+
+Where a step has no answer, the crate doesn't guess: nothing tells, and
+Install asks. It asks no server, takes no lock in the clone, and gives
+`git` 10 seconds at most. The first look at a new Olo takes some tens of
+milliseconds, and each one after it less than ten.
+
+Two things it can't see. A clone that got a release's commits without its
+tag (`git fetch --no-tags`) counts as the release before it, until the tag
+is there. And somebody who checks out another Olo while a build runs gets
+the later one.
 
 ## When an app looks
 
@@ -118,7 +152,7 @@ would never hear of an update.
 | --- | --- | --- |
 | A newer version | “Datebook 2026.12.25-6 is available.” | Later, What’s New, Install |
 | The same, where the app can't replace itself | The same | Later, What’s New |
-| A version for a newer Olo, beside an Olo built from source | “Datebook 2026.12.30-1 is available for Olo 2026.12.30.” | OK, What’s New |
+| A version for a newer Olo, where nothing tells which one is here | The same as for a newer version, but Install asks first | Later, What’s New, Install |
 | Check for Updates… is asking | “Asking GitHub…” | Stop |
 | Downloading | “Getting Datebook 2026.12.25-6… 40%” | Stop |
 | Installing | “Installing Datebook 2026.12.25-6…” | none |
@@ -140,8 +174,15 @@ would never hear of an update.
   Nobody presses Restart.
 - What’s New opens the release's page in the browser.
 - Later hides the line until the next day.
-- The line about a newer Olo shows once for each version. OK or What’s
-  New ends it for that version.
+- Install asks first where nothing tells which Olo is here
+  (`Offer::NewerOlo`, and `Answer::Beyond` in the alert of Check for
+  Updates…). An alert says “Does your Olo include release 2026.12.30?”
+  and under it “Datebook 2026.12.30-1 is made for it. Datebook can’t tell,
+  because your Olo was built from source. Without that release, Datebook
+  may not work properly.” Its buttons are Cancel and Install, and Return
+  presses Cancel, because a wrong answer can leave an app that doesn't
+  work. After Install it goes on as always. Cancel leaves the line as it
+  was.
 - There is no Skip This Version. Turning off Check for Updates
   Automatically stops the lines that a look brings.
 - In a window too narrow for the buttons, the "is available" lines don't
@@ -177,9 +218,8 @@ About:
   - “You have the newest Datebook for your Olo (2026.12.25-5).” with OK.
   - “There is no Datebook for Olo 2026.12.30 yet. The one you have was
     made for Olo 2026.12.25.” with OK.
-  - With an Olo built from source, when there is a Datebook for a newer
-    Olo: “Datebook 2026.12.30-1 is for Olo 2026.12.30. Your Olo was
-    built from source.” with OK and What’s New.
+  - Where nothing tells which Olo is here, and there is a Datebook for a
+    newer one: the first of these, and Install asks (above).
   - “Datebook couldn’t look for a new version: REASON.” with OK.
 - **Check for Updates Automatically**, a check mark, on by default.
 
@@ -193,11 +233,9 @@ These menu items don't exist in a build that never looks.
 ### The Shelf
 
 The Shelf has no window, so it sends one notification for each version:
-“Shelf 2026.12.25-6 is available.” with Install and What’s New. For a
-newer Olo beside one built from source, the title is “Shelf 2026.12.30-1
-is available.” and the body “It is for Olo 2026.12.30. Your Olo was built
-from source.”, with What’s New: a notification cuts its title after two
-lines. Its own menu has Check
+“Shelf 2026.12.25-6 is available.” with Install and What’s New. Where
+nothing tells which Olo is here it is the same, and Install opens the
+alert that asks. Its own menu has Check
 for Updates…, Check for Updates Automatically, and “Install Shelf
 2026.12.25-6” while there is one to install. Its progress and failures
 use the foot line's words, with Stop and Try Again, and its alerts are
@@ -285,7 +323,9 @@ through the crate.
   installed, the Olo tag, what is offered (or `null`), its page, and a
   release for a newer Olo where there is one.
 - `APP --update` does the same, installs what is offered, and restarts
-  the running window. It also helps when a new Olo leaves the window
+  the running window. Where nothing tells which Olo is here, it installs
+  nothing for a newer one: `for_a_newer_olo` names it, and the person
+  decides in the window. It also helps when a new Olo leaves the window
   unable to open. While the app holds before step 5 (Carbon recording or
   transcribing), it says so and changes nothing.
 - An app answers `--version`, `--check-update` and `--update` before it
@@ -338,8 +378,11 @@ in Rust. Datebook's trial start has no time limit yet: the crate's has
 Its tests, against the stand-in:
 
 - which release is offered, for each row of the table, with `-10` after
-  `-9`, a missing processor, a prerelease, and an Olo from source with a
-  release for a newer Olo
+  `-9`, a missing processor, a prerelease, and a release for a newer Olo
+  where nothing tells which one is here
+- which release an Olo from source contains, with real clones: at a
+  release and past it, a fork, source that is ahead of what is installed,
+  one commit deep, without tags, and with the folder gone
 - a damaged archive, a `BUILT-FOR` for another Olo, a program that
   doesn't start, hangs or names another version, a path outside the
   folder, a link in place of a file: the old program stays and the error
@@ -347,8 +390,8 @@ Its tests, against the stand-in:
 - a full disk during step 5: the old program stays
 - Stop during the download, and a connection that breaks and comes back
 - the switch off: no request on any look
-- Later, the newer-Olo line told once, and the hourly look while there is
-  no release for the Olo
+- Later, also for a newer Olo, and the hourly look while there is no
+  release for the Olo
 - placing and `install.sh` put the same files in place
 
 Each app keeps one end-to-end test in a test desktop (as the Shelf's
@@ -363,7 +406,7 @@ make their release notes start with what changed.
 
 - **Shelf**: Update becomes Install, Update Shelf becomes Install Shelf
   VERSION, Skip goes, and the notification gets What’s New. Its line for
-  an Olo built from source becomes the newer-Olo notification above. Add
+  an Olo built from source goes. Add
   Check for Updates…, `--version`, `--check-update` and `--update`,
   answered before `instance::forward`. Looks follow the rules above
   instead of every 6 hours. Move to the crate.
@@ -392,6 +435,12 @@ make their release notes start with what changed.
   Only the window looks. Carbon has no foot line yet, so this adds one,
   and Floris sees a picture of it before it is finished. Build it on the
   crate before the first release, as decided.
+
+For decision 5 of 2026-12-29 each app pins the commit that has it. That
+alone is enough where the folder tells. For where nothing does, the line
+and the alert for `Offer::NewerOlo` and `Answer::Beyond` change as above,
+in every language of the app. An app that hasn't changed them yet still
+shows its old line, with OK.
 
 ## Order of work
 

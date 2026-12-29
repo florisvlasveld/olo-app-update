@@ -8,7 +8,7 @@
 //!   each round of its service. It asks GitHub when it is time, and says
 //!   what the line at the foot tells ([`Offer`]).
 //! - [`Updates::ask`] for Check for Updates….
-//! - [`Updates::later`] and [`Updates::tell`] for Later and OK.
+//! - [`Updates::later`] for Later.
 //! - [`Updates::prepare`], [`Prepared::place`] and [`restart`] for Install,
 //!   with the app's own waiting in between.
 //! - [`command`] for `--check-update` and `--update`.
@@ -22,11 +22,12 @@ mod install;
 mod known;
 mod place;
 mod release;
+mod source;
 pub mod standin;
 
 use std::{
     fs::File,
-    path::PathBuf,
+    path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
 
@@ -77,8 +78,9 @@ pub fn now() -> i64 {
 pub enum Offer {
     /// One to install, until [`Updates::later`].
     New(Release),
-    /// One for a newer Olo, beside an Olo that doesn't say which it is. Once
-    /// for each version: until [`Updates::tell`].
+    /// One for a newer Olo than the app's, where nothing tells which one is
+    /// here. The line is the same, but Install asks first whether it is that
+    /// one. Until [`Updates::later`], or [`Updates::tell`].
     NewerOlo(Release),
 }
 
@@ -92,7 +94,7 @@ pub struct Updates {
     exe: PathBuf,
     standin: Option<String>,
     /// [`installed_olo`], but for the tests.
-    olo: fn() -> Option<Olo>,
+    olo: fn(&Path) -> Option<Olo>,
 }
 
 impl Updates {
@@ -106,6 +108,11 @@ impl Updates {
         let exe = std::env::current_exe().ok()?;
         let exe = PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
         Some(Updates { app, own, exe, standin, olo: installed_olo })
+    }
+
+    /// The Olo that is here, when something tells.
+    pub(crate) fn olo(&self) -> Option<Olo> {
+        (self.olo)(&self.app.state)
     }
 
     /// The release that runs.
@@ -126,7 +133,7 @@ impl Updates {
         if !automatic {
             return None;
         }
-        let olo = (self.olo)();
+        let olo = self.olo();
         if self.known().wait(self.own, olo, self.now()) == 0
             && (self.standin.is_some() || olo_net::online())
             && let Err(e) = self.look(olo, false, &Stop::default())
@@ -138,13 +145,14 @@ impl Updates {
 
     /// The same without looking.
     pub fn offer(&self) -> Option<Offer> {
-        self.offered((self.olo)())
+        self.offered(self.olo())
     }
 
     fn offered(&self, olo: Option<Olo>) -> Option<Offer> {
         let known = self.known();
         match known.answer(self.own, olo) {
-            Answer::New(r) if !known.hides(self.now()) => Some(Offer::New(r)),
+            _ if known.hides(self.now()) => None,
+            Answer::New(r) => Some(Offer::New(r)),
             Answer::Beyond(r) if !known.told(r) => Some(Offer::NewerOlo(r)),
             _ => None,
         }
@@ -153,13 +161,13 @@ impl Updates {
     /// How long until [`Updates::wake`] looks again, for a program that has to
     /// wake itself.
     pub fn wait(&self) -> Duration {
-        Duration::from_secs(self.known().wait(self.own, (self.olo)(), self.now()).max(0) as u64)
+        Duration::from_secs(self.known().wait(self.own, self.olo(), self.now()).max(0) as u64)
     }
 
     /// Check for Updates…: asks now, whatever was asked before. It ends a
     /// Later as well.
     pub fn ask(&self, stop: &Stop) -> Result<Answer, Fault> {
-        let olo = (self.olo)();
+        let olo = self.olo();
         self.look(olo, true, stop)?;
         Ok(self.known().answer(self.own, olo))
     }

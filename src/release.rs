@@ -1,8 +1,10 @@
 //! The names of releases, and which of them is for this computer.
 
-use std::fmt;
+use std::{fmt, path::Path};
 
 use serde_json::Value;
+
+use crate::source;
 
 /// A release of Olo: its date, and which of that day's it is (0 for the
 /// first, whose tag has no number: `v2026.12.16`, then `v2026.12.16.2`).
@@ -82,8 +84,9 @@ pub enum Answer {
     /// Olo is another release than the app was built for, and the app has
     /// none for it yet.
     NotYet(Olo),
-    /// One for a newer Olo than the app's. The Olo here doesn't say which
-    /// release it is (built from source, or a fork's): only the person knows.
+    /// One for a newer Olo than the app's, and nothing tells which release
+    /// the Olo here is: only the person knows. It can be installed, once they
+    /// said that it is that one.
     Beyond(Release),
 }
 
@@ -118,16 +121,21 @@ pub(crate) fn listed(list: &Value, program: &str) -> Vec<Release> {
     .collect()
 }
 
-/// The release of Olo that is installed here. Read at every look: Olo can be
-/// upgraded while the app runs. None for one that was built from source, and
-/// for a fork's, whose tags can be the same as Olo's.
-pub fn installed_olo() -> Option<Olo> {
-    let session = olo_xdg::find_program("olo-session")?;
-    let record = olo_protocol::updates::installed_release_in(session.parent()?.parent()?).ok()?;
-    if record.repo.is_some_and(|r| !r.eq_ignore_ascii_case(olo_release::REPO)) {
-        return None;
+/// The release of Olo that is installed here, or the newest one in the source
+/// it was built from ([`source`]). Read at every look: Olo can be upgraded
+/// while the app runs. None when nothing tells, and for a fork's release,
+/// whose tags can be the same as Olo's. `state` is the app's folder for state.
+pub fn installed_olo(state: &Path) -> Option<Olo> {
+    installed_in(olo_xdg::find_program("olo-session")?.parent()?, state)
+}
+
+pub(crate) fn installed_in(bin: &Path, state: &Path) -> Option<Olo> {
+    let record = olo_protocol::updates::installed_release_in(bin.parent()?).ok()?;
+    match (record.tag, record.repo) {
+        (_, Some(r)) if !r.eq_ignore_ascii_case(olo_release::REPO) => None,
+        (Some(tag), _) => Olo::parse(&tag),
+        (None, _) => source::release(bin, state),
     }
-    Olo::parse(&record.tag?)
 }
 
 #[cfg(test)]

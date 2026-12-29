@@ -29,6 +29,9 @@ pub struct Known {
     later: i64,
     /// The versions that a person was told of and needn't be again.
     told: Vec<String>,
+    /// The programs of an Olo from source that were here last, and when they
+    /// were built.
+    built: Option<(String, i64)>,
 }
 
 impl Known {
@@ -77,6 +80,15 @@ impl Known {
 
     pub fn told(&self, r: Release) -> bool {
         self.told.contains(&r.tag())
+    }
+
+    pub fn was_built(&mut self, programs: String, at: i64) {
+        self.built = Some((programs, at));
+    }
+
+    /// When these programs of Olo's were built, if they are the same as then.
+    pub fn built(&self, programs: &str) -> Option<i64> {
+        self.built.as_ref().filter(|(p, _)| p == programs).map(|(_, at)| *at)
     }
 
     pub fn answer(&self, own: Release, olo: Option<Olo>) -> Answer {

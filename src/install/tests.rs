@@ -65,7 +65,7 @@ impl Desk {
             standin: "",
             clock: crate::now,
         };
-        let updates = Updates { app, own: r("v2026.12.25-4"), exe: at("prefix/bin/planner"), standin: Some(github.url()), olo: || None };
+        let updates = Updates { app, own: r("v2026.12.25-4"), exe: at("prefix/bin/planner"), standin: Some(github.url()), olo: |_| None };
         Desk { dir, github, updates }
     }
 
@@ -315,7 +315,7 @@ fn the_commands_say_what_they_did() {
     assert_eq!(run(&d.updates, true, &free), Ok(done));
     assert_eq!(d.files("prefix")["bin/planner"].1, says("2026.12.25-5"));
     // After an upgrade of Olo that left the window unable to open.
-    d.updates.olo = || crate::Olo::parse("v2026.12.30");
+    d.updates.olo = |_| crate::Olo::parse("v2026.12.30");
     let mut done = said("2026.12.25-4", Some("2026.12.30"), Some("v2026.12.30-1"), None);
     assert!(run(&d.updates, true, &free).unwrap_err().contains("doesn’t hold what it should"), "that archive is for the old Olo");
     d.publish("v2026.12.30-1", &[("planner/bin/planner", &says("2026.12.30-1"), Regular), ("planner/BUILT-FOR", "Olo v2026.12.30 d361e8ec9a46\n", Regular)]);
@@ -468,20 +468,23 @@ fn it_looks_when_it_is_time_and_never_when_it_is_off() {
     // The new version knows at once that it is the newest.
     d.updates.own = r("v2026.12.25-6");
     assert_eq!((d.updates.offer(), looks(&d)), (None, 7));
-    // One for a newer Olo is told of once.
+    // One for a newer Olo, where nothing tells which is here: the same line,
+    // with Later. Who was told of it once and for all has no line.
     d.whole("v2026.12.30-1", "", &[]);
     pass(24 * 3600);
     let newer = r("v2026.12.30-1");
     assert_eq!((d.updates.wake(true), d.updates.offer()), (Some(Offer::NewerOlo(newer)), Some(Offer::NewerOlo(newer))));
     d.updates.later();
-    assert_eq!(d.updates.offer(), Some(Offer::NewerOlo(newer)));
+    assert_eq!((d.updates.offer(), d.updates.wake(true)), (None, None));
+    pass(24 * 3600);
+    assert_eq!(d.updates.wake(true), Some(Offer::NewerOlo(newer)));
     d.updates.tell(newer);
     assert!(d.updates.told(newer) && d.updates.wake(true).is_none());
     assert_eq!(d.updates.ask(&Stop::default()), Ok(Answer::Beyond(newer)));
     assert_eq!(d.updates.wake(true), None);
     // Another Olo: at once, and every hour until there is one for it.
     let before = looks(&d);
-    d.updates.olo = || crate::Olo::parse("v2026.12.31");
+    d.updates.olo = |_| crate::Olo::parse("v2026.12.31");
     assert_eq!((d.updates.wake(true), looks(&d), d.updates.wait()), (None, before + 1, Duration::from_secs(3600)));
     pass(3599);
     assert_eq!((d.updates.wake(true), looks(&d)), (None, before + 1));

@@ -40,7 +40,7 @@ pub fn command(app: App, args: &[String], held: impl Fn() -> Option<String>) -> 
 
 pub fn run(updates: &Updates, installs: bool, held: &dyn Fn() -> Option<String>) -> Result<Value, String> {
     let answer = updates.ask(&Stop::default()).map_err(|e| format!("couldn't look for a new version: {e}"))?;
-    let olo = (updates.olo)();
+    let olo = updates.olo();
     let of = |r: Release| json!({ "version": r.to_string(), "page": updates.page(r) });
     let offered = if let Answer::New(r) = answer { Some(r) } else { None };
     let mut said = json!({
